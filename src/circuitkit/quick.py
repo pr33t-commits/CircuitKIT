@@ -241,19 +241,43 @@ def _from_pretrained(
     # model, including when the core API calls this shared loader directly.
     enable_expandable_segments()
 
-    from transformer_lens import HookedTransformer
-
     from .provenance import read_provenance
 
-    _register_checkpoint(name)
-    model = HookedTransformer.from_pretrained(
-        name,
-        fold_ln=fold_ln,
-        center_writing_weights=center_writing_weights,
-        center_unembed=center_unembed,
-        fold_value_biases=fold_value_biases,
-        **from_pretrained_kwargs,
-    )
+    from pathlib import Path
+    import json
+
+    config_path = Path(name) / "config.json"
+    if config_path.is_file():
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        qwen35 = config.get("model_type", "").startswith("qwen3_5") or any(
+            arch.startswith("Qwen3_5") for arch in config.get("architectures", [])
+        )
+    else:
+        qwen35 = "Qwen3.5" in name
+    if qwen35:
+        from transformer_lens.model_bridge import TransformerBridge
+
+        # Previous HookedTransformer path cannot load Qwen3_5ForCausalLM:
+        # model = HookedTransformer.from_pretrained(
+        #     name, fold_ln=fold_ln, center_writing_weights=center_writing_weights,
+        #     center_unembed=center_unembed, fold_value_biases=fold_value_biases,
+        #     **from_pretrained_kwargs,
+        # )
+        if any((fold_ln, center_writing_weights, center_unembed, fold_value_biases)):
+            raise ValueError("Qwen3.5 Bridge loading does not accept HookedTransformer weight-processing flags")
+        model = TransformerBridge.boot_transformers(name, **from_pretrained_kwargs)
+    else:
+        from transformer_lens import HookedTransformer
+
+        _register_checkpoint(name)
+        model = HookedTransformer.from_pretrained(
+            name,
+            fold_ln=fold_ln,
+            center_writing_weights=center_writing_weights,
+            center_unembed=center_unembed,
+            fold_value_biases=fold_value_biases,
+            **from_pretrained_kwargs,
+        )
     model.lexsi_input = {"kind": "model", "ref": name, "provenance": read_provenance(name)}
     return model
 
