@@ -64,6 +64,7 @@ dependencies = [
     "safetensors",  # checkpoint export — evaluate/hf_checkpoint.py
     "ordered-set",
     "pyyaml",
+    "python-dotenv",
     "networkx",
     "matplotlib",
     "seaborn",  # used by evaluate/transfer_visualizer.py
